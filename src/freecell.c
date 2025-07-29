@@ -413,9 +413,9 @@ int main(int argc, char **argv) {
 	curs_set(0);
 	start_color();
 	keypad(stdscr, TRUE);
-	init_pair(1, COLOR_CYAN, COLOR_BLACK);
+	init_pair(1, COLOR_MAGENTA, COLOR_BLACK);
 	init_pair(2, COLOR_WHITE, COLOR_BLUE);
-	init_pair(3, COLOR_CYAN, COLOR_BLUE);
+	init_pair(3, COLOR_MAGENTA, COLOR_BLUE);
 	init_pair(4, COLOR_YELLOW, COLOR_BLACK);
 	while(running) {
 		int c;

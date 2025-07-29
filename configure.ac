@@ -12,7 +12,8 @@ AC_PREFIX_DEFAULT([/usr/games])
 AC_PROG_CC
 
 # Checks for libraries.
-AC_CHECK_LIB([ncurses], [start_color])
+AC_CHECK_LIB([ncurses], [initscr])
+AC_CHECK_LIB([tinfo], [setupterm], [], [], [-lncurses])
 
 # Checks for header files.
 AC_HEADER_STDC

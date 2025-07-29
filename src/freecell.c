@@ -20,6 +20,7 @@
 #include <string.h>
 #include <getopt.h>
 #include <ncurses.h>
+#include <time.h>
 
 #include "freecell.h"
 
@@ -347,7 +348,7 @@ void helpscreen() {
 	getch();
 }
 
-usage() {
+void usage() {
 	printf("freecell " RELEASE " by Linus Akesson\n");
 	printf("http://www.linusakesson.net\n");
 	printf("\n");

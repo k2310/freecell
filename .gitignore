@@ -62,9 +62,6 @@ src/.deps/*
 src/Makefile
 
 autom4te.cache/*
-compile
-config.guess
-config.sub
 configure~
 
 src/freecell

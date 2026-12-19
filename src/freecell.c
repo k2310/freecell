@@ -139,7 +139,8 @@ void render() {
 		for(i = 0; i < col->ncard; i++) {
 			int sel;
 
-			move(4 + i, 3 + 5 * c);
+			// 列のカードは 3 行目から (フリーセル・組札の行との間は空白 1 行)
+			move(3 + i, 3 + 5 * c);
 			sel = 0;
 			if(selected && selcol == c && i >= col->ncard - seln) {
 				sel = 1;
@@ -148,23 +149,29 @@ void render() {
 		}
 		if(height < col->ncard) height = col->ncard;
 	}
-	mvaddstr(5 + height, 0, "    a    b    c    d    e    f    g    h");
+	mvaddstr(4 + height, 0, "    a    b    c    d    e    f    g    h");
 	// 手数・Undo 回数 (nmoves / nundos) は内部では数え続けるが、画面には表示しない
+	// 操作ガイド・確認メッセージは、盤面の幅 (44 桁) の中央に寄せて表示する
 	if(confirmreplay) {
 		// やり直しの確認中は、操作ガイドの位置に確認メッセージを出す
+		char *msg = "Replay this game? (y/n)";
+
 		attrset(A_BOLD | COLOR_PAIR(4));
-		mvaddstr(6 + height, 0, "Replay this game? (y/n)");
+		mvaddstr(5 + height, (44 - strlen(msg)) / 2, msg);
 	} else {
-		mvaddstr(6 + height, 0, "quit undo replay m=home ?=help");
+		char *guide = "quit undo replay m=home ?=help";
+		int x = (44 - strlen(guide)) / 2;	// 30 文字なので 7
+
+		mvaddstr(5 + height, x, guide);
 		attrset(COLOR_PAIR(1));
-		mvaddch(6 + height, 0, 'q');
-		mvaddch(6 + height, 5, 'u');
-		mvaddch(6 + height, 10, 'r');
-		mvaddch(6 + height, 17, 'm');
-		mvaddch(6 + height, 24, '?');
+		mvaddch(5 + height, x + 0, 'q');
+		mvaddch(5 + height, x + 5, 'u');
+		mvaddch(5 + height, x + 10, 'r');
+		mvaddch(5 + height, x + 17, 'm');
+		mvaddch(5 + height, x + 24, '?');
 	}
 	attrset(A_NORMAL);
-	move(5 + height, 43);
+	move(4 + height, 43);
 	refresh();
 }
 

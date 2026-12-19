@@ -48,6 +48,10 @@ int selected = 0, wselected = 0, selcol, seln;
 
 unsigned int seed;
 
+// r キー押下後、やり直しの確認 (y/n) を待っている間は 1。
+// render() はこの間、操作ガイドの代わりに確認メッセージを表示する。
+int confirmreplay = 0;
+
 void newgame() {
 	int i;
 
@@ -145,14 +149,20 @@ void render() {
 		if(height < col->ncard) height = col->ncard;
 	}
 	mvaddstr(5 + height, 0, "    a    b    c    d    e    f    g    h");
-	snprintf(buf, sizeof(buf), "%d move%s, %d undo%s", nmoves, (nmoves == 1)? "" : "s", nundos, (nundos == 1)? "" : "s");
-	mvaddstr(6 + height, 44 - strlen(buf), buf);
-	mvaddstr(6 + height, 0, "quit undo m=home ?=help");
-	attrset(COLOR_PAIR(1));
-	mvaddch(6 + height, 0, 'q');
-	mvaddch(6 + height, 5, 'u');
-	mvaddch(6 + height, 10, 'm');
-	mvaddch(6 + height, 17, '?');
+	// 手数・Undo 回数 (nmoves / nundos) は内部では数え続けるが、画面には表示しない
+	if(confirmreplay) {
+		// やり直しの確認中は、操作ガイドの位置に確認メッセージを出す
+		attrset(A_BOLD | COLOR_PAIR(4));
+		mvaddstr(6 + height, 0, "Replay this game? (y/n)");
+	} else {
+		mvaddstr(6 + height, 0, "quit undo replay m=home ?=help");
+		attrset(COLOR_PAIR(1));
+		mvaddch(6 + height, 0, 'q');
+		mvaddch(6 + height, 5, 'u');
+		mvaddch(6 + height, 10, 'r');
+		mvaddch(6 + height, 17, 'm');
+		mvaddch(6 + height, 24, '?');
+	}
 	attrset(A_NORMAL);
 	move(5 + height, 43);
 	refresh();
@@ -264,6 +274,30 @@ void popundo() {
 	arg = 0;
 }
 
+// プレイ中のゲームを最初からやり直す (r キー → y で確定)。
+// 同じゲーム番号 (seed) で配り直すので、初期配置は開始時と同じになる。
+// やり直しは Undo では戻せない: Undo 履歴はすべて解放し、
+// 手数・Undo 回数 (非表示だが内部で保持) も 0 に戻す。
+void replaygame() {
+	struct undo *u;
+
+	while(history) {
+		u = history;
+		history = u->next;
+		free(u);
+	}
+	nmoves = 0;
+	nundos = 0;
+
+	// newgame() → dealgame() の順で呼ぶこと (dealgame() は newgame() が
+	// column[] に仮配置した deck の中身を上書きする)
+	newgame();
+	dealgame(seed);
+
+	arg = 0;
+	autohome = 0;
+}
+
 void helpscreen() {
 	erase();
 	mvaddstr(0, 0, "freecell " RELEASE);
@@ -348,8 +382,10 @@ void helpscreen() {
 	mvaddstr(2, 0, "Press m to move every playable card  to  the");
 	mvaddstr(3, 0, "foundation piles, until no more card can go.");
 	mvaddstr(4, 0, "A single undo reverts the whole sequence.");
+	mvaddstr(5, 0, "Press r to replay this game from the start.");
 	attrset(COLOR_PAIR(4));
 	mvaddstr(2, 6, "m");
+	mvaddstr(5, 6, "r");
 	attrset(A_NORMAL);
 	mvaddstr(6, 0, "Modern freecell was invented by Paul Alfille");
 	mvaddstr(7, 0, "in 1978 - http://wikipedia.org/wiki/Freecell");
@@ -474,7 +510,13 @@ int main(int argc, char **argv) {
 		}
 
 		c = getch();
-		if(c >= '0' && c <= '9') {
+		if(confirmreplay) {
+			// やり直しの確認中: y (Y) なら確定、それ以外のキーは取り消し
+			confirmreplay = 0;
+			if(c == 'y' || c == 'Y') {
+				replaygame();
+			}
+		} else if(c >= '0' && c <= '9') {
 			if(arg < 10 && !selected && !wselected) {
 				arg = arg * 10 + c - '0';
 			}
@@ -508,6 +550,13 @@ int main(int argc, char **argv) {
 				selected = 0;
 				wselected = 0;
 				startautohome();
+			} else if(c == 'r') {
+				// やり直しの確認を出す (実際のやり直しは次のキーが y のとき)。
+				// 選択中なら解除する。
+				selected = 0;
+				wselected = 0;
+				arg = 0;
+				confirmreplay = 1;
 			} else if(c == '?') {
 				helpscreen();
 			} else if(c == 10 || c == 13 || c == KEY_ENTER) {

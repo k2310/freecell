@@ -52,6 +52,10 @@ unsigned int seed;
 // render() はこの間、操作ガイドの代わりに確認メッセージを表示する。
 int confirmreplay = 0;
 
+// i キー押下後、手数・Undo 回数を表示している間は 1。
+// render() はこの間、操作ガイドの代わりに回数を表示し、次のキーで元に戻す。
+int showinfo = 0;
+
 void newgame() {
 	int i;
 
@@ -150,17 +154,21 @@ void render() {
 		if(height < col->ncard) height = col->ncard;
 	}
 	mvaddstr(4 + height, 0, "    a    b    c    d    e    f    g    h");
-	// 手数・Undo 回数 (nmoves / nundos) は内部では数え続けるが、画面には表示しない
-	// 操作ガイド・確認メッセージは、盤面の幅 (44 桁) の中央に寄せて表示する
-	if(confirmreplay) {
+	// 手数・Undo 回数 (nmoves / nundos) は常には表示せず、i キーを押したときだけ表示する
+	// 操作ガイド・確認メッセージ・回数は、盤面の幅 (44 桁) の中央に寄せて表示する
+	if(showinfo) {
+		snprintf(buf, sizeof(buf), "moves %d / undos %d  (any key)", nmoves, nundos);
+		attrset(A_BOLD | COLOR_PAIR(4));
+		mvaddstr(5 + height, (44 - strlen(buf)) / 2, buf);
+	} else if(confirmreplay) {
 		// やり直しの確認中は、操作ガイドの位置に確認メッセージを出す
 		char *msg = "Replay this game? (y/n)";
 
 		attrset(A_BOLD | COLOR_PAIR(4));
 		mvaddstr(5 + height, (44 - strlen(msg)) / 2, msg);
 	} else {
-		char *guide = "quit undo replay m=home ?=help";
-		int x = (44 - strlen(guide)) / 2;	// 30 文字なので 7
+		char *guide = "quit undo replay movehome info ?=help";
+		int x = (44 - strlen(guide)) / 2;	// 37 文字なので 3
 
 		mvaddstr(5 + height, x, guide);
 		attrset(COLOR_PAIR(1));
@@ -168,7 +176,8 @@ void render() {
 		mvaddch(5 + height, x + 5, 'u');
 		mvaddch(5 + height, x + 10, 'r');
 		mvaddch(5 + height, x + 17, 'm');
-		mvaddch(5 + height, x + 24, '?');
+		mvaddch(5 + height, x + 26, 'i');
+		mvaddch(5 + height, x + 31, '?');
 	}
 	attrset(A_NORMAL);
 	move(4 + height, 43);
@@ -390,16 +399,19 @@ void helpscreen() {
 	mvaddstr(3, 0, "foundation piles, until no more card can go.");
 	mvaddstr(4, 0, "A single undo reverts the whole sequence.");
 	mvaddstr(5, 0, "Press r to replay this game from the start.");
+	mvaddstr(6, 0, "Press i to show the move and undo counts.");
 	attrset(COLOR_PAIR(4));
 	mvaddstr(2, 6, "m");
 	mvaddstr(5, 6, "r");
+	mvaddstr(6, 6, "i");
 	attrset(A_NORMAL);
-	mvaddstr(6, 0, "Modern freecell was invented by Paul Alfille");
-	mvaddstr(7, 0, "in 1978 - http://wikipedia.org/wiki/Freecell");
-	mvaddstr(8, 0, "Almost every game is solvable, but the level");
-	mvaddstr(9, 0, "of difficulty can vary a lot.");
+	// i キーの説明を追加したため、以降の行を 1 行ずつ下げている
+	mvaddstr(8, 0, "Modern freecell was invented by Paul Alfille");
+	mvaddstr(9, 0, "in 1978 - http://wikipedia.org/wiki/Freecell");
+	mvaddstr(10, 0, "Almost every game is solvable, but the level");
+	mvaddstr(11, 0, "of difficulty can vary a lot.");
 	attrset(COLOR_PAIR(4));
-	mvaddstr(11, 0, "   Good luck, and don't get too addicted!");
+	mvaddstr(12, 0, "   Good luck, and don't get too addicted!");
 	attrset(A_NORMAL);
 	mvaddstr(13, 0, "Type any character to continue.    Page 4(4)");
 	move(12, 43);
@@ -517,7 +529,10 @@ int main(int argc, char **argv) {
 		}
 
 		c = getch();
-		if(confirmreplay) {
+		if(showinfo) {
+			// 回数の表示中: どのキーでも元の表示に戻るだけで、操作としては扱わない
+			showinfo = 0;
+		} else if(confirmreplay) {
 			// やり直しの確認中: y (Y) なら確定、それ以外のキーは取り消し
 			confirmreplay = 0;
 			if(c == 'y' || c == 'Y') {
@@ -564,6 +579,13 @@ int main(int argc, char **argv) {
 				wselected = 0;
 				arg = 0;
 				confirmreplay = 1;
+			} else if(c == 'i') {
+				// 手数・Undo 回数を表示する (次のキーで元に戻る)。
+				// 選択中なら解除する。
+				selected = 0;
+				wselected = 0;
+				arg = 0;
+				showinfo = 1;
 			} else if(c == '?') {
 				helpscreen();
 			} else if(c == 10 || c == 13 || c == KEY_ENTER) {

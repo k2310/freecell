@@ -147,53 +147,41 @@ void render() {
 	mvaddstr(5 + height, 0, "    a    b    c    d    e    f    g    h");
 	snprintf(buf, sizeof(buf), "%d move%s, %d undo%s", nmoves, (nmoves == 1)? "" : "s", nundos, (nundos == 1)? "" : "s");
 	mvaddstr(6 + height, 44 - strlen(buf), buf);
-	mvaddstr(6 + height, 0, "quit undo ?=help");
+	mvaddstr(6 + height, 0, "quit undo m=home ?=help");
 	attrset(COLOR_PAIR(1));
 	mvaddch(6 + height, 0, 'q');
 	mvaddch(6 + height, 5, 'u');
-	mvaddch(6 + height, 10, '?');
+	mvaddch(6 + height, 10, 'm');
+	mvaddch(6 + height, 17, '?');
 	attrset(A_NORMAL);
 	move(5 + height, 43);
 	refresh();
 }
 
-int mayautomove(struct card *c) {
-	int v, ov1, ov2, sv;
+// 組札への一括移動 (m キー) の実行中フラグ。
+// 元の実装は「安全な場合」に常時自動移動していたが、この改変版では
+// 既定で自動移動せず、m キーで明示的に開始したときだけ移動する。
+int autohome = 0;
 
+// カード c をルール上組札へ置けるか (同スートで値が 1 つ大きい / 空ならエース)
+int mayhome(struct card *c) {
 	if(!c) return 0;
 	if(pile[c->kind]) {
-		if(c->value != pile[c->kind]->value + 1) return 0;
-	} else {
-		if(c->value != 1) return 0;
+		return c->value == pile[c->kind]->value + 1;
 	}
-
-	// we know that the card may legally be moved to the foundation.
-
-	v = c->value;
-	ov1 = pile[c->kind ^ 1]? pile[c->kind ^ 1]->value : 0;
-	ov2 = pile[c->kind ^ 3]? pile[c->kind ^ 3]->value : 0;
-	sv = pile[c->kind ^ 2]? pile[c->kind ^ 2]->value : 0;
-
-	// a. if the values of the foundations of the different colours are at least v - 1
-	
-	if(ov1 >= v - 1 && ov2 >= v - 1) return 1;
-
-	// b. if the values of the foundations of the different colours are at
-	// least v - 2, and the value of the foundation of similar colour is at
-	// least v - 3.
-
-	if(ov1 >= v - 2 && ov2 >= v - 2 && sv >= v - 3) return 1;
-
-	return 0;
+	return c->value == 1;
 }
 
-int automove() {
+// フリーセル → 列の順に走査し、組札へ置けるカードを 1 枚だけ移す。
+// 移した場合は 1、置けるカードがなければ 0 を返す。
+// 旧 automove() の安全判定 (反対色の組札の進み具合) は行わない。
+int movehome() {
 	int i;
 	struct card *card;
 
 	for(i = 0; i < 4; i++) {
 		card = work[i];
-		if(mayautomove(card)) {
+		if(mayhome(card)) {
 			pile[card->kind] = card;
 			work[i] = 0;
 			return 1;
@@ -202,7 +190,7 @@ int automove() {
 	for(i = 0; i < 8; i++) {
 		if(column[i].ncard) {
 			card = column[i].card[column[i].ncard - 1];
-			if(mayautomove(card)) {
+			if(mayhome(card)) {
 				pile[card->kind] = card;
 				column[i].ncard--;
 				return 1;
@@ -210,6 +198,31 @@ int automove() {
 		}
 	}
 	return 0;
+}
+
+// 組札へ置けるカードが 1 枚でもあれば 1
+int canmovehome() {
+	int i;
+
+	for(i = 0; i < 4; i++) {
+		if(mayhome(work[i])) return 1;
+	}
+	for(i = 0; i < 8; i++) {
+		if(column[i].ncard && mayhome(column[i].card[column[i].ncard - 1])) return 1;
+	}
+	return 0;
+}
+
+void pushundo();
+
+// m キー押下時の処理: 置けるカードがあれば一括移動を開始する。
+// Undo は開始前に 1 回だけ記録するので、u 1 回で一括移動全体を取り消せる。
+// 置けるカードがない場合は手数・Undo 履歴を増やさず 0 を返す。
+int startautohome() {
+	if(!canmovehome()) return 0;
+	pushundo();
+	autohome = 1;
+	return 1;
 }
 
 int gameover() {
@@ -332,9 +345,12 @@ void helpscreen() {
 	erase();
 	mvaddstr(0, 0, "freecell " RELEASE);
 	mvaddstr(0, 24, "www.linusakesson.net");
-	mvaddstr(2, 0, "When it is deemed safe to do so,  cards will");
-	mvaddstr(3, 0, "automatically  be  moved  to  the foundation");
-	mvaddstr(4, 0, "piles.");
+	mvaddstr(2, 0, "Press m to move every playable card  to  the");
+	mvaddstr(3, 0, "foundation piles, until no more card can go.");
+	mvaddstr(4, 0, "A single undo reverts the whole sequence.");
+	attrset(COLOR_PAIR(4));
+	mvaddstr(2, 6, "m");
+	attrset(A_NORMAL);
 	mvaddstr(6, 0, "Modern freecell was invented by Paul Alfille");
 	mvaddstr(7, 0, "in 1978 - http://wikipedia.org/wiki/Freecell");
 	mvaddstr(8, 0, "Almost every game is solvable, but the level");
@@ -421,11 +437,13 @@ int main(int argc, char **argv) {
 	while(running) {
 		int c;
 
+		// m キーで一括移動が開始されている間だけ、1 枚ずつ組札へ移して再描画する
 		for(;;) {
 			render();
-			if(automove()) {
+			if(autohome && movehome()) {
 				usleep(50000);
 			} else {
+				autohome = 0;
 				break;
 			}
 		}
@@ -485,6 +503,11 @@ int main(int argc, char **argv) {
 				wselected = 0;
 			} else if(c == 'u') {
 				popundo();
+			} else if(c == 'm') {
+				// 選択中なら解除してから、組札への一括移動を開始する
+				selected = 0;
+				wselected = 0;
+				startautohome();
 			} else if(c == '?') {
 				helpscreen();
 			} else if(c == 10 || c == 13 || c == KEY_ENTER) {
